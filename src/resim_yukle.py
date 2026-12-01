@@ -1,7 +1,7 @@
 import os
 from PIL import Image, UnidentifiedImageError
 
-DESTEKLENEN_FORMATLAR = ["JPEG", "PNG", "GIF"]
+DESTEKLENEN_FORMATLAR = ["JPEG", "PNG", "GIF", "WEBP", "BMP"]
 
 
 def _hata(mesaj):
@@ -22,17 +22,18 @@ def resim_yukle(yol):
             format_adi = resim.format
             genislik, yukseklik = resim.size
     except UnidentifiedImageError:
-        return _hata("Bu dosya bir resim değil. Lütfen JPEG, PNG veya GIF seçin.")
+        return _hata("Bu dosya bir resim değil. Desteklenen formatlar: "
+                     + ", ".join(DESTEKLENEN_FORMATLAR))
     except Exception:
         return _hata("Resim bozuk veya okunamıyor.")
 
     # 3) Format destekleniyor mu?
     if format_adi not in DESTEKLENEN_FORMATLAR:
-        return _hata(f"{format_adi} formatı desteklenmiyor. Lütfen JPEG, PNG veya GIF seçin.")
+        return _hata(f"{format_adi} formatı desteklenmiyor. Desteklenen formatlar: "
+                     + ", ".join(DESTEKLENEN_FORMATLAR))
 
     return {"basarili": True, "hata": None,
             "format": format_adi, "genislik": genislik, "yukseklik": yukseklik}
-
 
 
 if __name__ == "__main__":

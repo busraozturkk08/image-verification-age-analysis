@@ -2,18 +2,20 @@ import customtkinter as ctk
 from tkinter import filedialog, messagebox
 from PIL import Image
 from src.resim_yukle import resim_yukle
-from src.ai_etiketi import ai_etiketi_bul                   # YENİ
-from src.kopyala_yapistir import kopyala_yapistir_tespit    # YENİ
-from src.ai_sahtecilik import ai_sahtecilik_tespit          # YENİ
-from src.kisi_say import kisi_say                           # YENİ
-from src.yas_tahmin import yas_tahmin                       # YENİ
+from src.ai_etiketi import ai_etiketi_bul
+from src.kopyala_yapistir import kopyala_yapistir_tespit
+from src.ai_sahtecilik import ai_sahtecilik_tespit
+from src.kisi_say import kisi_say
+from src.yas_tahmin import yas_tahmin
 
 
-# ---------- YENİ: sonuçları okunabilir metne çeviren fonksiyonlar ----------
-def ai_etiketi_yazi(s):
+# ---------- sonuçları okunabilir metne çeviren fonksiyonlar ----------
+def ai_etiketi_yazi(s):                                     # YENİ: bulunan alanları da gösteriyor
     if s["etiket_var"]:
-        return f"AI etiketi bulundu: {s['kaynak']}"
-    return "AI etiketi bulunamadı"
+        satirlar = [f"AI etiketi bulundu: {s['kaynak']}"]
+        satirlar += [f"• {alan}" for alan in s["bulunan_alanlar"]]
+        return "\n".join(satirlar)
+    return "AI etiketi bulunamadı\n(Metadata silinmiş olabilir, bu tek başına resmin gerçek olduğunu göstermez)"
 
 
 def kopyala_yapistir_yazi(s):
@@ -40,7 +42,7 @@ def yas_tahmin_yazi(s):
                      for i, k in enumerate(s["kisiler"], 1))
 
 
-# YENİ: (kart başlığı, çağrılacak fonksiyon, metne çeviren fonksiyon)
+# (kart başlığı, çağrılacak fonksiyon, metne çeviren fonksiyon)
 ANALIZLER = [
     ("AI Etiketi (US4)",       ai_etiketi_bul,          ai_etiketi_yazi),
     ("Kopyala-Yapıştır (US2)", kopyala_yapistir_tespit, kopyala_yapistir_yazi),
@@ -51,14 +53,14 @@ ANALIZLER = [
 
 orijinal_resim = None
 zamanlayici = None
-secili_yol = None       # YENİ: analiz edilecek resmin yolu
+secili_yol = None
 
 
 def resim_sec():
-    global secili_yol                                       # YENİ
+    global secili_yol
     yol = filedialog.askopenfilename(
         title="Resim seçin",
-        filetypes=[("Resim dosyaları", "*.jpg *.jpeg *.png *.gif"),
+        filetypes=[("Resim dosyaları", "*.jpg *.jpeg *.png *.gif *.webp *.bmp"),   # YENİ
                    ("Tüm dosyalar", "*.*")])
     if not yol:
         return
@@ -68,11 +70,11 @@ def resim_sec():
         messagebox.showerror("Resim açılamadı", sonuc["hata"])
         return
 
-    secili_yol = yol                                        # YENİ
+    secili_yol = yol
     bilgi.configure(text=f"{sonuc['format']}\n{sonuc['genislik']} x {sonuc['yukseklik']} piksel")
     onizleme_goster(yol)
     analiz_buton.configure(state="normal")
-    for etiket in sonuc_etiketleri.values():                # YENİ: kartları sıfırla
+    for etiket in sonuc_etiketleri.values():
         etiket.configure(text="Bekliyor", text_color="gray")
 
 
@@ -103,7 +105,7 @@ def boyut_degisti(olay):
     zamanlayici = pencere.after(150, onizlemeyi_ciz)
 
 
-def analizi_baslat():                                       # YENİ
+def analizi_baslat():
     for ad, fonksiyon, yaziya_cevir in ANALIZLER:
         etiket = sonuc_etiketleri[ad]
         try:
@@ -157,11 +159,12 @@ sag.pack_propagate(False)
 ctk.CTkLabel(sag, text="Sonuçlar", font=("Segoe UI", 18, "bold")).pack(pady=(15, 10))
 
 sonuc_etiketleri = {}
-for ad, _, _ in ANALIZLER:                                  # YENİ: listeden sadece adı alıyoruz
+for ad, _, _ in ANALIZLER:
     kart = ctk.CTkFrame(sag)
     kart.pack(fill="x", padx=10, pady=5)
     ctk.CTkLabel(kart, text=ad, font=("Segoe UI", 13, "bold")).pack(anchor="w", padx=10, pady=(8, 0))
-    etiket = ctk.CTkLabel(kart, text="Bekliyor", text_color="gray", justify="left")
+    etiket = ctk.CTkLabel(kart, text="Bekliyor", text_color="gray",
+                          justify="left", wraplength=270)              # YENİ: wraplength
     etiket.pack(anchor="w", padx=10, pady=(0, 8))
     sonuc_etiketleri[ad] = etiket
 
