@@ -5,3 +5,4 @@ numpy
 opencv-python
 deepface
 tf-keras
+ultralytics
