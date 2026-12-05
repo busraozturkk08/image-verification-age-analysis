@@ -1,3 +1,8 @@
+
+import os
+os.environ.setdefault("DEEPFACE_BACKEND_ENGINE", "onnx")
+
+
 from pathlib import Path
 from typing import Any
 import cv2
@@ -40,7 +45,7 @@ def yas_tahmin(yol: str | Path) -> dict[str, Any]:
         sonuclar = DeepFace.analyze(
             img_path=goruntu,
             actions=["age"],
-            detector_backend="retinaface",
+            detector_backend="opencv",
             enforce_detection=False,
             silent=True,
         )
