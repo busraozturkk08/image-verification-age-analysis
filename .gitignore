@@ -8,3 +8,6 @@ __pycache__/
 *.pth
 *.h5
 *.onnx
+cikti/*
+!cikti/.gitkeep
+!models/yolov8n.pt

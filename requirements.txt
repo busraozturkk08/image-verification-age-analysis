@@ -5,3 +5,5 @@ numpy
 opencv-python
 deepface
 tf-keras
+ultralytics
+pi-heif
