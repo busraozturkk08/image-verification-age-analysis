@@ -4,6 +4,7 @@ Sunum katmanı: Ana pencere.
 Bu dosya sadece GÖSTERİR. Analizleri kendisi yapmaz, servis katmanına
 (src/servis.py) yaptırır.
 """
+import os
 import queue
 import threading
 from tkinter import filedialog, messagebox
@@ -19,6 +20,7 @@ from src.servis import ANALIZLER, analiz_et
 
 GORUNUM_ORIJINAL = "Orijinal"
 GORUNUM_KISILER = "Kişiler"
+GORUNUM_SAHTECILIK = "Sahtecilik"
 
 
 class AnaPencere(ctk.CTk):
@@ -36,7 +38,7 @@ class AnaPencere(ctk.CTk):
         self.kuyruk = queue.Queue()
         self.kartlar = {}
         self.sonuclar = {}       # {anahtar: sonuc} - genel karar ve kutular için
-        self.gorunumler = {}     # {"Orijinal": resim, "Kişiler": kutulu resim}
+        self.gorunumler = {}     # {"Orijinal": resim, "Kişiler": ..., "Sahtecilik": ...}
 
         self._sol_panel()
         self._orta_panel()
@@ -86,7 +88,7 @@ class AnaPencere(ctk.CTk):
         orta.grid(row=0, column=1, sticky="nsew", padx=6, pady=12)
 
         self.gorunum_secici = ctk.CTkSegmentedButton(
-            orta, values=[GORUNUM_ORIJINAL, GORUNUM_KISILER],
+            orta, values=[GORUNUM_ORIJINAL, GORUNUM_KISILER, GORUNUM_SAHTECILIK],
             command=lambda secim: self.onizlemeyi_ciz())
         self.gorunum_secici.set(GORUNUM_ORIJINAL)
         self.gorunum_secici.configure(state="disabled")
@@ -206,6 +208,11 @@ class AnaPencere(ctk.CTk):
         self.secim_buton.configure(state="disabled")
         self.ilerleme.set(0)
         self.sonuclar = {}
+        # Önceki analizden kalan Kişiler/Sahtecilik görünümlerini temizle
+        self.gorunumler = {GORUNUM_ORIJINAL: self.orijinal_resim}
+        self.gorunum_secici.set(GORUNUM_ORIJINAL)
+        self.gorunum_secici.configure(state="disabled")
+        self.onizlemeyi_ciz()
         self._kartlari_sifirla("Analiz ediliyor...", "calisiyor")
         self.genel_kart.ayarla("Analizler çalışıyor...", "calisiyor")
 
@@ -242,9 +249,30 @@ class AnaPencere(ctk.CTk):
         cizimler = kutulari_topla(self.sonuclar)
         if cizimler:
             self.gorunumler[GORUNUM_KISILER] = self._kutulari_ciz(self.orijinal_resim, cizimler)
+
+        isaretli = self._isaretli_resmi_ac()
+        if isaretli is not None:
+            self.gorunumler[GORUNUM_SAHTECILIK] = isaretli
+
+        # Orijinal dışında en az bir görünüm varsa sekmeleri aç
+        if len(self.gorunumler) > 1:
             self.gorunum_secici.configure(state="normal")
-            self.gorunum_secici.set(GORUNUM_KISILER)
+            if GORUNUM_SAHTECILIK in self.gorunumler:
+                self.gorunum_secici.set(GORUNUM_SAHTECILIK)
+            else:
+                self.gorunum_secici.set(GORUNUM_KISILER)
             self.onizlemeyi_ciz()
+
+    def _isaretli_resmi_ac(self):
+        """Kopyala-yapıştır modülünün işaretlediği resmi açar. Yoksa ya da açılamazsa None."""
+        yol = self.sonuclar.get("kopyala_yapistir", {}).get("isaretli_resim_yolu")
+        if not yol or not os.path.isfile(yol):
+            return None
+        try:
+            with Image.open(yol) as resim:
+                return resim.convert("RGB")
+        except Exception:
+            return None   # bozuk dosya programı çökertmesin
 
     def _kartlari_sifirla(self, metin, durum):
         for kart in self.kartlar.values():
