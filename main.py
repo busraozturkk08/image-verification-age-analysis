@@ -6,6 +6,12 @@ Katmanlar:
     src/servis.py  -> Servis katmanı (modülleri güvenli çağırır)
     src/*.py       -> İş katmanı (her ekip üyesinin analiz modülü)
 """
+import os
+
+# TensorFlow'un oneDNN hızlandırması bazı işlemcilerde RetinaFace yüz dedektörünü
+# sonsuza kadar kilitliyor (teşhis: 9 Aralık). TensorFlow ilk kez yüklenmeden ÖNCE kapatılmalı.
+os.environ.setdefault("TF_ENABLE_ONEDNN_OPTS", "0")
+
 from arayuz.ana_pencere import AnaPencere
 
 if __name__ == "__main__":

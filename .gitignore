@@ -11,3 +11,4 @@ __pycache__/
 cikti/*
 !cikti/.gitkeep
 !models/yolov8n.pt
+/.vs
