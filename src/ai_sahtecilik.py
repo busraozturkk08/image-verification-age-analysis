@@ -4,8 +4,10 @@ US3 - Yapay zekâ ile üretilmiş yüz tespiti.
 Görseldeki yüzler bulunur, her yüz iki ayrı modelle incelenir:
     Yöntem A: Sıfırdan eğitilmiş CNN
     Yöntem B: ImageNet'te önceden eğitilmiş Xception (transfer learning)
-Her iki model de "140k Real and Fake Faces" (gerçek FFHQ / StyleGAN yüzleri)
-verisiyle Colab'da eğitildi (bkz. egitim/us3_egitim.ipynb).
+Modeller (v3) Colab'da şu verilerle eğitildi (bkz. egitim/us3_egitim_v3.ipynb):
+    140k Real and Fake Faces (FFHQ / StyleGAN), DeepFakeFace (IMDB-WIKI / Stable Diffusion 1.5),
+    bitmind/nano-banana (Gemini 2.5 Flash Image) + dengelemek için ek IMDB-WIKI gerçek yüzleri.
+Test (2309 yüz): AUC 0.937, eşik 0.34'te sahte yakalama %87.6, yanlış alarm %15.8.
 
 Birden fazla yüz varsa her yöntem için EN YÜKSEK sahte olasılığı alınır:
 tek bir üretilmiş yüz bile görseli şüpheli yapmaya yeter.
@@ -24,12 +26,12 @@ os.environ.setdefault("TF_ENABLE_ONEDNN_OPTS", "0")
 
 # ---------------- Ayarlar ----------------
 MODEL_KLASORU = Path(__file__).resolve().parent.parent / "models"
-A_AGIRLIK = MODEL_KLASORU / "rgb_cnn.weights.h5"
-B_AGIRLIK = MODEL_KLASORU / "xception.weights.h5"
+A_AGIRLIK = MODEL_KLASORU / "rgb_cnn_v3.weights.h5"
+B_AGIRLIK = MODEL_KLASORU / "xception_v3.weights.h5"
 
 YONTEM_A = "CNN (sıfırdan)"
 YONTEM_B = "Xception"
-ESIK = 0.39                # Doğrulama setinde sahtelerin >=%90ını yakalayan en yüksek eşik (bkz. egitim/us3_egitim.ipynb)
+ESIK = 0.34                # Doğrulama setinde sahtelerin >=%90ını yakalayan en yüksek eşik (bkz. egitim/us3_egitim_v3.ipynb)
 YUZ_DEDEKTORU = "retinaface"  # En isabetli dedektör; oneDNN kapalıyken ~2-3 sn
 YUZ_GUVEN_ESIGI = 0.90        # Dedektörün bundan emin olmadığı bölgeler yüz sayılmaz (RetinaFace ölçeği)
 MIN_YUZ_KENARI = 40        # Bundan küçük yüzler (piksel) güvenilir analiz edilemez
