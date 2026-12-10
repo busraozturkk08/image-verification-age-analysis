@@ -103,19 +103,33 @@ def genel_karar(sonuclar):
     return "Belirgin bir sahtecilik bulunamadı", "temiz"
 
 
-def kutulari_topla(sonuclar):
-    """
-    Resmin üzerine çizilecek kutuları toplar.
-    Kutu formatı: [x1, y1, x2, y2] (sol üst ve sağ alt köşe, piksel)
-    Dönüş: [(kutu, etiket), ...]
-    Yaş tahmini varsa onun kutuları (yaşla birlikte), yoksa kişi sayma kutuları kullanılır.
-    """
-    yas = sonuclar.get("yas_tahmin", {})
-    if yas.get("basarili") and yas.get("kisiler"):
-        return [(k["kutu"], f"Kişi {i} · {k['yas']} yaş")
-                for i, k in enumerate(yas["kisiler"], 1) if k.get("kutu")]
+# ---------------- Resim üzerine çizilecek kutular ----------------
+# Her fonksiyon [(kutu, etiket, renk_durumu), ...] döndürür.
+# Kutu formatı: [x1, y1, x2, y2] (sol üst ve sağ alt köşe, piksel).
+# renk_durumu None ise kutular sırayla farklı renklerle çizilir.
 
+def kisi_kutulari(sonuclar):
+    """US5: YOLO'nun bulduğu kişilerin (tüm vücut) kutuları."""
     kisi = sonuclar.get("kisi_say", {})
-    if kisi.get("basarili"):
-        return [(kutu, f"Kişi {i}") for i, kutu in enumerate(kisi.get("kutular", []), 1)]
-    return []
+    if not kisi.get("basarili"):
+        return []
+    return [(kutu, f"Kişi {i}", None) for i, kutu in enumerate(kisi.get("kutular") or [], 1)]
+
+
+def yas_kutulari(sonuclar):
+    """US6: Bulunan yüzlerin kutuları ve tahmin edilen yaşlar."""
+    yas = sonuclar.get("yas_tahmin", {})
+    if not yas.get("basarili"):
+        return []
+    return [(k["kutu"], f"{k.get('yas', '?')} yaş", None)
+            for k in yas.get("kisiler") or [] if k.get("kutu")]
+
+
+def ai_yuz_kutulari(sonuclar):
+    """US3: Her yüzün AI ile üretilmiş olma olasılığı (sahte: kırmızı, gerçek: yeşil)."""
+    ai = sonuclar.get("ai_sahtecilik", {})
+    if not ai.get("basarili"):
+        return []
+    return [(y["kutu"], f"%{y.get('sahte_olasiligi', 0) * 100:.0f} sahte",
+             "supheli" if y.get("sahte") else "temiz")
+            for y in ai.get("yuzler") or [] if y.get("kutu")]

@@ -9,7 +9,7 @@ from PIL import Image
 
 from src import ai_sahtecilik as ais
 
-ANAHTARLAR = {"basarili", "hata", "sonuclar", "ortalama", "sahte", "yuz_sayisi"}
+ANAHTARLAR = {"basarili", "hata", "sonuclar", "ortalama", "sahte", "yuz_sayisi", "yuzler"}
 
 
 # ---------------- Yardımcılar ----------------
@@ -159,3 +159,16 @@ def test_arayuz_bicimlendiricisi_sonucu_gosterebilir(tmp_path, monkeypatch, mode
     metin, durum = karta_yazi("ai_sahtecilik", ais.ai_sahtecilik_tespit(resim_olustur(tmp_path / "a.png")))
     assert "%91" in metin and "Karar: SAHTE" in metin
     assert durum == "supheli"
+
+
+def test_her_yuz_icin_kutu_ve_olasilik_doner(tmp_path, monkeypatch, model_dosyalari_var):
+    # Arayüz yüzleri resmin üzerinde işaretleyebilsin diye her yüzün kutusu dönmeli.
+    # 4000 piksellik resim analizde 1600'e küçülür; kutular orijinal boyuta çevrilmeli.
+    sahte_ortam(monkeypatch, yuzler=[(100, 100, 50, 50), (400, 200, 60, 60)],
+                olasiliklar={ais.YONTEM_A: [0.10, 0.90], ais.YONTEM_B: [0.20, 0.80]})
+    sonuc = ais.ai_sahtecilik_tespit(resim_olustur(tmp_path / "buyuk.png", boyut=(4000, 2000)))
+    assert len(sonuc["yuzler"]) == 2
+    assert sonuc["yuzler"][0]["kutu"] == [250, 250, 375, 375]
+    assert sonuc["yuzler"][0]["sahte"] is False
+    assert sonuc["yuzler"][1]["sahte"] is True
+    assert sonuc["yuzler"][1]["sahte_olasiligi"] == pytest.approx(0.85)

@@ -48,7 +48,8 @@ _kilit = threading.Lock()
 def _hata(mesaj):
     """Hata durumunda da aynı anahtarları döndürürüz ki arayüz şaşırmasın."""
     return {"basarili": False, "hata": mesaj,
-            "sonuclar": [], "ortalama": None, "sahte": False, "yuz_sayisi": 0}
+            "sonuclar": [], "ortalama": None, "sahte": False, "yuz_sayisi": 0,
+            "yuzler": []}
 
 
 def _resmi_yukle(yol):
@@ -176,13 +177,37 @@ def _tahmin_et(girdiler):
             for ad, model in _modelleri_yukle().items()}
 
 
-def _sonuc_olustur(olasiliklar, yuz_sayisi):
-    """Her yöntem için yüzlerin EN YÜKSEK sahte olasılığını alır, kararı verir."""
+def _sonuc_olustur(olasiliklar, yuz_sayisi, yuz_kutulari=None):
+    """
+    Her yöntem için yüzlerin EN YÜKSEK sahte olasılığını alır, kararı verir.
+    yuz_kutulari verilirse her yüz için ayrı sonuç da eklenir ("yuzler"):
+    arayüz bunlarla yüzleri resmin üzerinde işaretler.
+    """
     sonuclar = [{"yontem": ad, "sahte_olasiligi": round(max(degerler), 4)}
                 for ad, degerler in olasiliklar.items()]
     ortalama = round(sum(s["sahte_olasiligi"] for s in sonuclar) / len(sonuclar), 4)
+
+    yuzler = []
+    for i, kutu in enumerate(yuz_kutulari or []):
+        yuz_ortalama = round(sum(d[i] for d in olasiliklar.values()) / len(olasiliklar), 4)
+        yuzler.append({"kutu": kutu, "sahte_olasiligi": yuz_ortalama,
+                       "sahte": yuz_ortalama >= ESIK})
+
     return {"basarili": True, "hata": None, "sonuclar": sonuclar,
-            "ortalama": ortalama, "sahte": ortalama >= ESIK, "yuz_sayisi": yuz_sayisi}
+            "ortalama": ortalama, "sahte": ortalama >= ESIK, "yuz_sayisi": yuz_sayisi,
+            "yuzler": yuzler}
+
+
+def _orijinal_kutular(yol, rgb, yuzler):
+    """
+    Yüz kutuları küçültülmüş resme göredir; arayüz orijinal resmi gösterdiği için
+    kutuları orijinal boyuta çevirir. Dönüş: [[x1, y1, x2, y2], ...]
+    """
+    with Image.open(str(yol)) as pil:
+        orijinal_genislik = ImageOps.exif_transpose(pil).size[0]
+    olcek = rgb.shape[1] / orijinal_genislik
+    return [[int(x / olcek), int(y / olcek), int((x + w) / olcek), int((y + h) / olcek)]
+            for x, y, w, h in yuzler]
 
 
 # ---------------- Ana fonksiyon ----------------
@@ -202,7 +227,8 @@ def ai_sahtecilik_tespit(yol):
             return _hata("Görselde yüz bulunamadı, AI yüz analizi yapılamadı.")
 
         girdiler = np.stack([_model_girdisi(_yuzu_kirp(rgb, kutu)) for kutu in yuzler])
-        return _sonuc_olustur(_tahmin_et(girdiler), len(yuzler))
+        return _sonuc_olustur(_tahmin_et(girdiler), len(yuzler),
+                              _orijinal_kutular(yol, rgb, yuzler))
 
     except ImportError as e:
         return _hata(f"Gerekli kütüphane yüklenemedi: {e}")

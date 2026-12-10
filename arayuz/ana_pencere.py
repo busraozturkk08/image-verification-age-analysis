@@ -10,9 +10,10 @@ import threading
 from tkinter import filedialog, messagebox
 
 import customtkinter as ctk
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFont, ImageOps
 
-from arayuz.bicimlendirici import genel_karar, karta_yazi, kutulari_topla
+from arayuz.bicimlendirici import (ai_yuz_kutulari, genel_karar, karta_yazi,
+                                   kisi_kutulari, yas_kutulari, yuz_bulunamadi_mi)
 from arayuz.bilesenler import SonucKarti
 from arayuz.tema import KUTU_RENKLERI, RENKLER, font
 from src.resim_yukle import resim_yukle
@@ -20,7 +21,30 @@ from src.servis import ANALIZLER, analiz_et
 
 GORUNUM_ORIJINAL = "Orijinal"
 GORUNUM_KISILER = "Kişiler"
-GORUNUM_SAHTECILIK = "Sahtecilik"
+GORUNUM_YASLAR = "Yaşlar"
+GORUNUM_KOPYALA = "Kopyala-Yapıştır"
+GORUNUM_AI = "AI Sahtecilik"
+GORUNUMLER = [GORUNUM_ORIJINAL, GORUNUM_KISILER, GORUNUM_YASLAR, GORUNUM_KOPYALA, GORUNUM_AI]
+
+# Her sekmenin hangi analizin sonucunu gösterdiği
+GORUNUM_ANALIZI = {
+    GORUNUM_KISILER: "kisi_say",
+    GORUNUM_YASLAR: "yas_tahmin",
+    GORUNUM_KOPYALA: "kopyala_yapistir",
+    GORUNUM_AI: "ai_sahtecilik",
+}
+
+# Bir sekmede gösterilecek işaret yoksa ekranda yazacak açıklama
+BOS_GORUNUM_MESAJI = {
+    GORUNUM_KISILER: "Görselde kişi bulunamadı",
+    GORUNUM_YASLAR: "Görselde yaşı tahmin edilecek bir yüz bulunamadı",
+    GORUNUM_KOPYALA: "Kopyala-yapıştır izi bulunamadı,\nişaretlenecek bir bölge yok",
+    GORUNUM_AI: "Yapay zekâ yüz analizi için bir yüz bulunamadı",
+}
+
+
+# AI sahtecilik kutuları sonuca göre renklenir (sahte: kırmızı, gerçek: yeşil)
+DURUM_KUTU_RENGI = {"supheli": (217, 48, 37), "temiz": (30, 142, 62)}
 
 
 class AnaPencere(ctk.CTk):
@@ -88,12 +112,13 @@ class AnaPencere(ctk.CTk):
         orta.grid(row=0, column=1, sticky="nsew", padx=6, pady=12)
 
         self.gorunum_secici = ctk.CTkSegmentedButton(
-            orta, values=[GORUNUM_ORIJINAL, GORUNUM_KISILER, GORUNUM_SAHTECILIK],
+            orta, values=GORUNUMLER,
             command=lambda secim: self.onizlemeyi_ciz())
         self.gorunum_secici.set(GORUNUM_ORIJINAL)
         self.gorunum_secici.configure(state="disabled")
         self.gorunum_secici.pack(pady=(12, 0))
 
+        self._bos_resim = ctk.CTkImage(Image.new("RGBA", (1, 1), (0, 0, 0, 0)), size=(1, 1))
         self.onizleme = ctk.CTkLabel(orta, text="Başlamak için soldan bir resim seçin",
                                      font=font(15), text_color=RENKLER["ikincil_yazi"])
         self.onizleme.pack(expand=True, fill="both", padx=10, pady=10)
@@ -144,7 +169,9 @@ class AnaPencere(ctk.CTk):
     # ================= ÖNİZLEME =================
     def onizleme_goster(self, yol):
         with Image.open(yol) as resim:
-            self.orijinal_resim = resim.convert("RGB")
+            # Telefon fotoğraflarındaki yön bilgisini uygula; analiz modülleri de
+            # resmi bu şekilde okuduğu için kutular doğru yere çizilir
+            self.orijinal_resim = ImageOps.exif_transpose(resim).convert("RGB")
         self.gorunumler = {GORUNUM_ORIJINAL: self.orijinal_resim}
         self.gorunum_secici.set(GORUNUM_ORIJINAL)
         self.gorunum_secici.configure(state="disabled")
@@ -154,7 +181,13 @@ class AnaPencere(ctk.CTk):
         if self.orijinal_resim is None:
             return
         secili = self.gorunum_secici.get()
-        kaynak = self.gorunumler.get(secili, self.orijinal_resim)
+        kaynak = self.gorunumler.get(secili)
+        if kaynak is None:
+            # Bu sekmede gösterilecek işaretli resim yok: resim yerine açıklama göster
+            # Not: image=None verilirse CustomTkinter hata veriyor; bu yüzden
+            # görünmeyen 1x1 boş bir resim koyup üstüne açıklamayı yazıyoruz
+            self.onizleme.configure(image=self._bos_resim, text=self._bos_mesaj(secili))
+            return
 
         olcek = ctk.ScalingTracker.get_widget_scaling(self.onizleme)
         alan_genislik = int(self.onizleme.winfo_width() / olcek) - 20
@@ -164,6 +197,15 @@ class AnaPencere(ctk.CTk):
         resim.thumbnail((max(alan_genislik, 50), max(alan_yukseklik, 50)))
         ctk_resim = ctk.CTkImage(light_image=resim, dark_image=resim, size=resim.size)
         self.onizleme.configure(image=ctk_resim, text="")
+
+    def _bos_mesaj(self, secili):
+        """Sekmede gösterilecek resim yoksa nedenini açıklayan metni döndürür."""
+        sonuc = self.sonuclar.get(GORUNUM_ANALIZI.get(secili))
+        if sonuc is None:
+            return "Bu analiz henüz yapılmadı"
+        if not sonuc.get("basarili") and not yuz_bulunamadi_mi(sonuc):
+            return "Bu analiz yapılamadı,\nsebebi sağdaki kartta yazıyor"
+        return BOS_GORUNUM_MESAJI.get(secili, "")
 
     def boyut_degisti(self, olay):
         if self.zamanlayici:
@@ -188,12 +230,12 @@ class AnaPencere(ctk.CTk):
         kalinlik = max(2, resim.width // 250)
         yazi_tipi = AnaPencere._yazi_tipi_bul(max(14, resim.width // 45))
 
-        for i, (kutu, etiket) in enumerate(cizimler):
+        for i, (kutu, etiket, durum) in enumerate(cizimler):
             try:
                 x1, y1, x2, y2 = [int(v) for v in kutu[:4]]
             except (TypeError, ValueError):
                 continue  # bozuk kutu varsa atla, çökme
-            renk = KUTU_RENKLERI[i % len(KUTU_RENKLERI)]
+            renk = DURUM_KUTU_RENGI.get(durum) or KUTU_RENKLERI[i % len(KUTU_RENKLERI)]
             kalem.rectangle([x1, y1, x2, y2], outline=renk, width=kalinlik)
 
             sol, ust, sag, alt = kalem.textbbox((0, 0), etiket, font=yazi_tipi)
@@ -246,22 +288,24 @@ class AnaPencere(ctk.CTk):
         metin, durum = genel_karar(self.sonuclar)
         self.genel_kart.ayarla(metin, durum)
 
-        cizimler = kutulari_topla(self.sonuclar)
-        if cizimler:
-            self.gorunumler[GORUNUM_KISILER] = self._kutulari_ciz(self.orijinal_resim, cizimler)
+        # Her analiz için ayrı bir görünüm hazırla (işaret yoksa o sekme açıklama gösterir)
+        for gorunum, cizimler in ((GORUNUM_KISILER, kisi_kutulari(self.sonuclar)),
+                                  (GORUNUM_YASLAR, yas_kutulari(self.sonuclar)),
+                                  (GORUNUM_AI, ai_yuz_kutulari(self.sonuclar))):
+            if cizimler:
+                self.gorunumler[gorunum] = self._kutulari_ciz(self.orijinal_resim, cizimler)
 
         isaretli = self._isaretli_resmi_ac()
         if isaretli is not None:
-            self.gorunumler[GORUNUM_SAHTECILIK] = isaretli
+            self.gorunumler[GORUNUM_KOPYALA] = isaretli
 
-        # Orijinal dışında en az bir görünüm varsa sekmeleri aç
-        if len(self.gorunumler) > 1:
-            self.gorunum_secici.configure(state="normal")
-            if GORUNUM_SAHTECILIK in self.gorunumler:
-                self.gorunum_secici.set(GORUNUM_SAHTECILIK)
-            else:
-                self.gorunum_secici.set(GORUNUM_KISILER)
-            self.onizlemeyi_ciz()
+        # Sekmeleri aç; en önemli bulguyu gösteren sekmeyi seç
+        self.gorunum_secici.configure(state="normal")
+        for gorunum in (GORUNUM_KOPYALA, GORUNUM_AI, GORUNUM_YASLAR, GORUNUM_KISILER, GORUNUM_ORIJINAL):
+            if gorunum in self.gorunumler:
+                self.gorunum_secici.set(gorunum)
+                break
+        self.onizlemeyi_ciz()
 
     def _isaretli_resmi_ac(self):
         """Kopyala-yapıştır modülünün işaretlediği resmi açar. Yoksa ya da açılamazsa None."""
