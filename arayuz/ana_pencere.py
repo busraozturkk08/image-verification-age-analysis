@@ -122,7 +122,7 @@ class AnaPencere(ctk.CTk):
     def resim_sec(self):
         yol = filedialog.askopenfilename(
             title="Resim seçin",
-            filetypes=[("Resim dosyaları", "*.jpg *.jpeg *.png *.gif *.webp *.bmp"),
+             filetypes=[("Resim dosyaları", "*.jpg *.jpeg *.jfif *.png *.gif *.webp *.bmp"),
                        ("Tüm dosyalar", "*.*")])
         if not yol:
             return

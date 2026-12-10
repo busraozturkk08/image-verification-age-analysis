@@ -52,8 +52,20 @@ YAZICILAR = {
 }
 
 
+def yuz_bulunamadi_mi(sonuc):
+    """
+    Analiz, görselde yüz olmadığı için yapılamadıysa True döner.
+    Bu bir program hatası değil, normal bir durumdur (örn. manzara, kedi resmi);
+    kullanıcıya kırmızı HATA yerine mavi BİLGİ olarak gösterilir.
+    """
+    return (not sonuc.get("basarili")
+            and "yüz bulunamadı" in str(sonuc.get("hata") or "").lower())
+
+
 def karta_yazi(anahtar, sonuc):
     """(metin, durum) döndürür. Asla hata fırlatmaz."""
+    if yuz_bulunamadi_mi(sonuc):
+        return "Görselde yüz bulunamadı, bu analiz yapılamadı", "bilgi"
     if not sonuc.get("basarili"):
         return f"Hata: {sonuc.get('hata') or 'Bilinmeyen hata'}", "hata"
     try:
@@ -80,6 +92,9 @@ def genel_karar(sonuclar):
         return "Görsel şüpheli\nSebep: " + ", ".join(sebepler), "supheli"
 
     sahtecilik_analizleri = ["ai_etiketi", "kopyala_yapistir", "ai_sahtecilik"]
+    # Yüz olmayan görselde AI yüz analizi zaten uygulanamaz; "yapılamadı" sayılmaz
+    sahtecilik_analizleri = [a for a in sahtecilik_analizleri
+                             if not yuz_bulunamadi_mi(sonuclar.get(a, {}))]
     yapilan = [a for a in sahtecilik_analizleri if sonuclar.get(a, {}).get("basarili")]
     if not yapilan:
         return "Sahtecilik analizi yapılamadı", "hata"
