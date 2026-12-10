@@ -12,7 +12,14 @@ Test (2309 yüz): AUC 0.937, eşik 0.34'te sahte yakalama %87.6, yanlış alarm 
 Birden fazla yüz varsa her yöntem için EN YÜKSEK sahte olasılığı alınır:
 tek bir üretilmiş yüz bile görseli şüpheli yapmaya yeter.
 Yüz bulunamazsa analiz yapılmaz ve kullanıcıya uyarı döner.
+
+Açıklanabilirlik: Xception için Grad-CAM ısı haritası üretilir, orijinal resim boyutunda
+cikti/ klasörüne kaydedilir (sonuçta "isi_haritasi_yolu"); arayüz yüz kutularını bunun üstüne çizer.
+Harita, modelin kararını en çok etkileyen bölgeleri gösterir; modelin NEDEN öyle karar verdiğini
+kanıtlamaz. Harita üretilemezse analiz sonucu yine döner.
 """
+import hashlib
+import logging
 import os
 import threading
 from pathlib import Path
@@ -40,8 +47,15 @@ MAKS_KENAR = 1600          # Büyük resimler yüz aramadan önce bu boyuta kü�
 BOYUT = 256                # Eğitim verisindeki yüz boyutu
 GIRIS_BOYUTU = 224         # Modellerin giriş boyutu
 
+ISI_HARITASI = True        # Xception için Grad-CAM ısı haritası üretilsin mi
+GRADCAM_KATMANI = "block14_sepconv2_act"   # Xception'ın son evrişim katmanı (7x7x2048)
+HARITA_SAYDAMLIGI = 0.45   # Isı haritasının resmin üstüne bindirilme oranı
+CIKTI_KLASORU = Path(__file__).resolve().parent.parent / "cikti"
+
 _modeller = None           # Modeller bir kez yüklenir, sonra tekrar kullanılır
+_gradcam = None            # Grad-CAM yardımcı modeli de bir kez kurulur
 _kilit = threading.Lock()
+_log = logging.getLogger(__name__)
 
 
 # ---------------- Yardımcı fonksiyonlar ----------------
@@ -49,7 +63,7 @@ def _hata(mesaj):
     """Hata durumunda da aynı anahtarları döndürürüz ki arayüz şaşırmasın."""
     return {"basarili": False, "hata": mesaj,
             "sonuclar": [], "ortalama": None, "sahte": False, "yuz_sayisi": 0,
-            "yuzler": []}
+            "yuzler": [], "isi_haritasi_yolu": None}
 
 
 def _resmi_yukle(yol):
@@ -96,16 +110,21 @@ def _yuzleri_bul(rgb):
     return yuzler
 
 
+def _kirpma_karesi(kutu):
+    """Yüz kutusundan, YUZ_PAYI kadar büyütülmüş kare kırpma alanı: (x1, y1, kenar). Resmin dışına taşabilir."""
+    x, y, w, h = kutu
+    kenar = int(max(w, h) * YUZ_PAYI)
+    cx, cy = x + w // 2, y + h // 2
+    return cx - kenar // 2, cy - kenar // 2, kenar
+
+
 def _yuzu_kirp(rgb, kutu):
     """
     Yüz kutusunu kare olacak şekilde YUZ_PAYI kadar büyütüp kırpar.
     Eğitim verisindeki yüzler saçı ve çeneyi de içerdiği için kutuyu büyütüyoruz.
     Resmin dışına taşan kısım kenar pikselleriyle doldurulur.
     """
-    x, y, w, h = kutu
-    kenar = int(max(w, h) * YUZ_PAYI)
-    cx, cy = x + w // 2, y + h // 2
-    x1, y1 = cx - kenar // 2, cy - kenar // 2
+    x1, y1, kenar = _kirpma_karesi(kutu)
     yuk, gen = rgb.shape[:2]
     pay = max(0, -x1, -y1, x1 + kenar - gen, y1 + kenar - yuk)
     if pay:
@@ -177,6 +196,104 @@ def _tahmin_et(girdiler):
             for ad, model in _modelleri_yukle().items()}
 
 
+# ---------------- Grad-CAM ısı haritası (Xception) ----------------
+def _gradcam_kur():
+    """
+    Yüklü Xception modelinden iki çıktılı yardımcı model kurar:
+    son evrişim katmanının haritası (7x7x2048) ve havuzlanmış özellikler.
+    Ağırlıklar ortak kullanılır; tahmin, ana modelle aynı katmanlardan geçer.
+    """
+    global _gradcam
+    model_b = _modelleri_yukle()[YONTEM_B]
+    with _kilit:
+        if _gradcam is None:
+            import keras
+            taban = next(k for k in model_b.layers if isinstance(k, keras.Model))   # iç Xception
+            olcek = next(k for k in model_b.layers if isinstance(k, keras.layers.Rescaling))
+            kafa = model_b.layers[-1]                                                # Dense(1, sigmoid)
+            ic = keras.Model(taban.inputs, [taban.get_layer(GRADCAM_KATMANI).output, taban.output])
+            _gradcam = (olcek, ic, kafa)
+        return _gradcam
+
+
+def _gradcam_haritalari(girdiler):
+    """
+    Her yüz için Grad-CAM haritası (7x7, 0-1 arası) ve Xception olasılığı döndürür.
+    Harita = son evrişim kanallarının, sahte olasılığına göre gradyanlarının ortalamasıyla ağırlıklı toplamı.
+    """
+    import tensorflow as tf
+    olcek, ic, kafa = _gradcam_kur()
+    haritalar, olasiliklar = [], []
+    for girdi in girdiler:
+        x = tf.convert_to_tensor(girdi[None], dtype=tf.float32)
+        with tf.GradientTape() as kayit:
+            harita, havuz = ic(olcek(x), training=False)
+            p = kafa(havuz)
+        grad = kayit.gradient(p, harita)
+        agirlik = tf.reduce_mean(grad, axis=(1, 2), keepdims=True)
+        cam = tf.nn.relu(tf.reduce_sum(harita * agirlik, axis=-1))[0].numpy()
+        haritalar.append(cam / cam.max() if cam.max() > 0 else cam)
+        olasiliklar.append(float(np.asarray(p).ravel()[0]))
+    return haritalar, olasiliklar
+
+
+def _haritalari_bindir(rgb, kareler, haritalar):
+    """
+    Her yüzün haritasını kırpma karesine (x1, y1, kenar) büyütüp resmin üstüne renkli olarak bindirir.
+    Kutu ve yazı çizmez (onları arayüz çiziyor). Dönüş: BGR resim (cv2 ile kaydetmek için).
+    """
+    import cv2
+    bgr = np.ascontiguousarray(rgb[:, :, ::-1]).copy()
+    yuk, gen = bgr.shape[:2]
+    for (x1, y1, kenar), cam in zip(kareler, haritalar):
+        if kenar <= 0:
+            continue
+        renkli = cv2.applyColorMap(cv2.resize((cam * 255).astype(np.uint8), (kenar, kenar),
+                                              interpolation=cv2.INTER_LINEAR), cv2.COLORMAP_JET)
+        # Kare resmin dışına taşıyorsa sadece içerde kalan parçayı bindir
+        ax1, ay1, ax2, ay2 = max(0, x1), max(0, y1), min(gen, x1 + kenar), min(yuk, y1 + kenar)
+        if ax2 <= ax1 or ay2 <= ay1:
+            continue
+        parca = renkli[ay1 - y1:ay2 - y1, ax1 - x1:ax2 - x1]
+        bgr[ay1:ay2, ax1:ax2] = cv2.addWeighted(bgr[ay1:ay2, ax1:ax2], 1 - HARITA_SAYDAMLIGI,
+                                                parca, HARITA_SAYDAMLIGI, 0)
+    return bgr
+
+
+def _haritayi_kaydet(bgr, yol):
+    """Isı haritalı resmi cikti/ klasörüne yazar, mutlak yolunu döndürür (US2'deki gibi)."""
+    import cv2
+    CIKTI_KLASORU.mkdir(parents=True, exist_ok=True)
+    parmak = hashlib.md5(str(yol).encode("utf-8")).hexdigest()[:8]
+    hedef = CIKTI_KLASORU / f"isi_haritasi_{Path(str(yol)).stem}_{parmak}.jpg"
+    ok, tampon = cv2.imencode(".jpg", bgr, [cv2.IMWRITE_JPEG_QUALITY, 92])
+    if not ok:
+        raise ValueError("Isı haritası resmi kodlanamadı.")
+    tampon.tofile(str(hedef))   # Türkçe karakterli yola da yazar
+    return str(hedef)
+
+
+def _isi_haritasi_uret(yol, rgb, yuzler, girdiler):
+    """
+    Isı haritasını ORİJİNAL resim boyutunda üretip kaydeder (arayüzün kutuları aynı koordinatlarda).
+    Herhangi bir hatada None döner: ana analiz bundan etkilenmez.
+    """
+    if not ISI_HARITASI:
+        return None
+    try:
+        haritalar, olasiliklar = _gradcam_haritalari(girdiler)
+        _log.info("Grad-CAM Xception olasılıkları (ana modelle aynı olmalı): %s",
+                  [round(p, 4) for p in olasiliklar])
+        with Image.open(str(yol)) as pil:
+            orijinal = np.asarray(ImageOps.exif_transpose(pil).convert("RGB"))
+        olcek = rgb.shape[1] / orijinal.shape[1]          # analiz resmi / orijinal (<= 1)
+        kareler = [tuple(round(v / olcek) for v in _kirpma_karesi(kutu)) for kutu in yuzler]
+        return _haritayi_kaydet(_haritalari_bindir(orijinal, kareler, haritalar), yol)
+    except Exception as e:
+        _log.warning("Isı haritası üretilemedi: %s", e)   # terminalde görünür, arayüz etkilenmez
+        return None
+
+
 def _sonuc_olustur(olasiliklar, yuz_sayisi, yuz_kutulari=None):
     """
     Her yöntem için yüzlerin EN YÜKSEK sahte olasılığını alır, kararı verir.
@@ -195,7 +312,7 @@ def _sonuc_olustur(olasiliklar, yuz_sayisi, yuz_kutulari=None):
 
     return {"basarili": True, "hata": None, "sonuclar": sonuclar,
             "ortalama": ortalama, "sahte": ortalama >= ESIK, "yuz_sayisi": yuz_sayisi,
-            "yuzler": yuzler}
+            "yuzler": yuzler, "isi_haritasi_yolu": None}
 
 
 def _orijinal_kutular(yol, rgb, yuzler):
@@ -227,8 +344,10 @@ def ai_sahtecilik_tespit(yol):
             return _hata("Görselde yüz bulunamadı, AI yüz analizi yapılamadı.")
 
         girdiler = np.stack([_model_girdisi(_yuzu_kirp(rgb, kutu)) for kutu in yuzler])
-        return _sonuc_olustur(_tahmin_et(girdiler), len(yuzler),
-                              _orijinal_kutular(yol, rgb, yuzler))
+        sonuc = _sonuc_olustur(_tahmin_et(girdiler), len(yuzler),
+                               _orijinal_kutular(yol, rgb, yuzler))
+        sonuc["isi_haritasi_yolu"] = _isi_haritasi_uret(yol, rgb, yuzler, girdiler)
+        return sonuc
 
     except ImportError as e:
         return _hata(f"Gerekli kütüphane yüklenemedi: {e}")
@@ -238,5 +357,6 @@ def ai_sahtecilik_tespit(yol):
 
 if __name__ == "__main__":
     import sys
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")   # Grad-CAM kontrol satırı görünsün
     for yol in sys.argv[1:]:
         print(yol, "->", ai_sahtecilik_tespit(yol))

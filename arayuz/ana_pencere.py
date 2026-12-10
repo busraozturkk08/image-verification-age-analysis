@@ -289,11 +289,15 @@ class AnaPencere(ctk.CTk):
         self.genel_kart.ayarla(metin, durum)
 
         # Her analiz için ayrı bir görünüm hazırla (işaret yoksa o sekme açıklama gösterir)
-        for gorunum, cizimler in ((GORUNUM_KISILER, kisi_kutulari(self.sonuclar)),
-                                  (GORUNUM_YASLAR, yas_kutulari(self.sonuclar)),
-                                  (GORUNUM_AI, ai_yuz_kutulari(self.sonuclar))):
+        # US3 ısı haritası (Grad-CAM) varsa AI kutuları onun üstüne çizilir, yoksa orijinalin üstüne
+        ai_taban = self._resmi_ac(self.sonuclar.get("ai_sahtecilik", {}).get("isi_haritasi_yolu"))
+        if ai_taban is not None and ai_taban.size != self.orijinal_resim.size:
+            ai_taban = ai_taban.resize(self.orijinal_resim.size)   # kutular orijinal koordinatta
+        for gorunum, cizimler, taban in ((GORUNUM_KISILER, kisi_kutulari(self.sonuclar), None),
+                                         (GORUNUM_YASLAR, yas_kutulari(self.sonuclar), None),
+                                         (GORUNUM_AI, ai_yuz_kutulari(self.sonuclar), ai_taban)):
             if cizimler:
-                self.gorunumler[gorunum] = self._kutulari_ciz(self.orijinal_resim, cizimler)
+                self.gorunumler[gorunum] = self._kutulari_ciz(taban or self.orijinal_resim, cizimler)
 
         isaretli = self._isaretli_resmi_ac()
         if isaretli is not None:
@@ -309,7 +313,11 @@ class AnaPencere(ctk.CTk):
 
     def _isaretli_resmi_ac(self):
         """Kopyala-yapıştır modülünün işaretlediği resmi açar. Yoksa ya da açılamazsa None."""
-        yol = self.sonuclar.get("kopyala_yapistir", {}).get("isaretli_resim_yolu")
+        return self._resmi_ac(self.sonuclar.get("kopyala_yapistir", {}).get("isaretli_resim_yolu"))
+
+    @staticmethod
+    def _resmi_ac(yol):
+        """Bir analiz modülünün kaydettiği resmi açar. Yoksa ya da açılamazsa None."""
         if not yol or not os.path.isfile(yol):
             return None
         try:

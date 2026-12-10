@@ -9,7 +9,7 @@ from PIL import Image
 
 from src import ai_sahtecilik as ais
 
-ANAHTARLAR = {"basarili", "hata", "sonuclar", "ortalama", "sahte", "yuz_sayisi", "yuzler"}
+ANAHTARLAR = {"basarili", "hata", "sonuclar", "ortalama", "sahte", "yuz_sayisi", "yuzler", "isi_haritasi_yolu"}
 
 
 # ---------------- Yardımcılar ----------------
@@ -17,6 +17,13 @@ def resim_olustur(yol, boyut=(300, 200), renk="white", format_adi=None):
     """Geçici test resmi oluşturur (boyut = genişlik, yükseklik)."""
     Image.new("RGB", boyut, renk).save(yol, format_adi)
     return str(yol)
+
+
+@pytest.fixture(autouse=True)
+def isi_haritasi_kapali(monkeypatch, tmp_path):
+    """Testlerde gerçek Xception kurulmasın: ısı haritası varsayılan olarak kapalı, çıktılar geçici klasöre."""
+    monkeypatch.setattr(ais, "ISI_HARITASI", False)
+    monkeypatch.setattr(ais, "CIKTI_KLASORU", tmp_path / "cikti")
 
 
 @pytest.fixture
@@ -172,3 +179,59 @@ def test_her_yuz_icin_kutu_ve_olasilik_doner(tmp_path, monkeypatch, model_dosyal
     assert sonuc["yuzler"][0]["sahte"] is False
     assert sonuc["yuzler"][1]["sahte"] is True
     assert sonuc["yuzler"][1]["sahte_olasiligi"] == pytest.approx(0.85)
+
+
+# ---------------- Grad-CAM ısı haritası ----------------
+def sahte_gradcam(girdiler):
+    """Gerçek Xception yerine sabit haritalar döndürür: her yüzde en etkili bölge yüzün ortası."""
+    cam = np.zeros((7, 7), np.float32)
+    cam[3, 3] = 1.0
+    return [cam] * len(girdiler), [0.9] * len(girdiler)
+
+
+def test_isi_haritasi_orijinal_boyutta_kaydedilir(tmp_path, monkeypatch, model_dosyalari_var):
+    # Analiz resmi 1600'e küçülse de harita orijinal boyutta olmalı: arayüz kutuları orijinal koordinatta çiziyor
+    import cv2
+    monkeypatch.setattr(ais, "ISI_HARITASI", True)
+    monkeypatch.setattr(ais, "_gradcam_haritalari", sahte_gradcam)
+    sahte_ortam(monkeypatch, yuzler=[(100, 100, 50, 50)],
+                olasiliklar={ais.YONTEM_A: [0.2], ais.YONTEM_B: [0.9]})
+    sonuc = ais.ai_sahtecilik_tespit(resim_olustur(tmp_path / "büyük yüz.png", boyut=(4000, 2000)))
+    yol = sonuc["isi_haritasi_yolu"]
+    assert sonuc["basarili"] is True and yol is not None and yol.endswith(".jpg")
+    resim = cv2.imdecode(np.fromfile(yol, np.uint8), cv2.IMREAD_COLOR)
+    assert resim.shape == (2000, 4000, 3)
+    # Harita yüzün kırpma karesinde olmalı (kutu orijinalde [250, 250, 375, 375]), uzak köşe boyanmamalı
+    assert not (resim[312, 312] > 240).all()
+    assert (resim[1900, 3900] > 240).all()
+
+
+def test_isi_haritasi_hatasi_analizi_bozmaz(tmp_path, monkeypatch, model_dosyalari_var):
+    # Harita üretilemese bile kullanıcı sahtecilik sonucunu görmeli
+    def patla(girdiler):
+        raise RuntimeError("gradyan hesaplanamadı")
+    monkeypatch.setattr(ais, "ISI_HARITASI", True)
+    monkeypatch.setattr(ais, "_gradcam_haritalari", patla)
+    sahte_ortam(monkeypatch, yuzler=[(10, 10, 50, 50)],
+                olasiliklar={ais.YONTEM_A: [0.91], ais.YONTEM_B: [0.74]})
+    sonuc = ais.ai_sahtecilik_tespit(resim_olustur(tmp_path / "a.png"))
+    assert sonuc["basarili"] is True
+    assert sonuc["sahte"] is True
+    assert sonuc["isi_haritasi_yolu"] is None
+
+
+def test_isi_haritasi_kapaliyken_uretilmez(tmp_path, monkeypatch, model_dosyalari_var):
+    cagrildi = []
+    monkeypatch.setattr(ais, "_gradcam_haritalari", lambda g: cagrildi.append(1))
+    sahte_ortam(monkeypatch, yuzler=[(10, 10, 50, 50)],
+                olasiliklar={ais.YONTEM_A: [0.1], ais.YONTEM_B: [0.1]})
+    sonuc = ais.ai_sahtecilik_tespit(resim_olustur(tmp_path / "a.png"))
+    assert sonuc["isi_haritasi_yolu"] is None and not cagrildi
+
+
+def test_haritalari_bindir_resimden_tasan_karede_cokmez():
+    # Yüz sol üst köşede: kırpma karesi resmin dışına taşar
+    rgb = np.zeros((120, 120, 3), np.uint8)
+    bgr = ais._haritalari_bindir(rgb, [(-30, -30, 108)], [np.ones((7, 7), np.float32)])
+    assert bgr.shape == (120, 120, 3)
+    assert bgr[10, 10].any() and not bgr[110, 110].any()
