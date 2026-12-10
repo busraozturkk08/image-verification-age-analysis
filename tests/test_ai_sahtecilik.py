@@ -235,3 +235,22 @@ def test_haritalari_bindir_resimden_tasan_karede_cokmez():
     bgr = ais._haritalari_bindir(rgb, [(-30, -30, 108)], [np.ones((7, 7), np.float32)])
     assert bgr.shape == (120, 120, 3)
     assert bgr[10, 10].any() and not bgr[110, 110].any()
+
+
+def test_haritalari_bindir_etkisiz_bolgeyi_boyamaz():
+    # Isı 0 olan yerler (JET'te mavi) resmi kapatmamalı: sadece sıcak bölge renklenir
+    rgb = np.full((100, 100, 3), 128, np.uint8)
+    cam = np.zeros((7, 7), np.float32)
+    cam[3, 3] = 1.0
+    bgr = ais._haritalari_bindir(rgb, [(0, 0, 100)], [cam])
+    assert np.array_equal(bgr[2, 2], rgb[2, 2])        # karenin köşesi: ısı yok, değişmedi
+    assert not np.array_equal(bgr[50, 50], rgb[50, 50])  # karenin ortası: ısı var, renklendi
+
+
+def test_haritalari_bindir_ust_uste_binen_karelerde_cift_boyamaz():
+    # Kalabalık fotoğrafta kareler örtüşür: aynı kare iki kez verilse de sonuç bir kezkiyle aynı olmalı
+    rgb = np.full((100, 100, 3), 128, np.uint8)
+    cam = np.ones((7, 7), np.float32)
+    tek = ais._haritalari_bindir(rgb, [(10, 10, 60)], [cam])
+    cift = ais._haritalari_bindir(rgb, [(10, 10, 60), (10, 10, 60)], [cam, cam])
+    assert np.array_equal(tek, cift)

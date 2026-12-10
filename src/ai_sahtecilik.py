@@ -49,7 +49,7 @@ GIRIS_BOYUTU = 224         # Modellerin giriş boyutu
 
 ISI_HARITASI = True        # Xception için Grad-CAM ısı haritası üretilsin mi
 GRADCAM_KATMANI = "block14_sepconv2_act"   # Xception'ın son evrişim katmanı (7x7x2048)
-HARITA_SAYDAMLIGI = 0.45   # Isı haritasının resmin üstüne bindirilme oranı
+HARITA_SAYDAMLIGI = 0.6    # En sıcak bölgenin bindirilme oranı (ısı azaldıkça saydamlaşır)
 CIKTI_KLASORU = Path(__file__).resolve().parent.parent / "cikti"
 
 _modeller = None           # Modeller bir kez yüklenir, sonra tekrar kullanılır
@@ -240,24 +240,28 @@ def _gradcam_haritalari(girdiler):
 def _haritalari_bindir(rgb, kareler, haritalar):
     """
     Her yüzün haritasını kırpma karesine (x1, y1, kenar) büyütüp resmin üstüne renkli olarak bindirir.
+    - Saydamlık ısıyla orantılı: etkisiz bölgeler (ısı 0) tamamen şeffaf kalır, resmi kapatmaz.
+    - Kareler üst üste binerse (kalabalık fotoğraf) her pikselde en yüksek ısı alınır; resim bir kez boyanır.
     Kutu ve yazı çizmez (onları arayüz çiziyor). Dönüş: BGR resim (cv2 ile kaydetmek için).
     """
     import cv2
     bgr = np.ascontiguousarray(rgb[:, :, ::-1]).copy()
     yuk, gen = bgr.shape[:2]
+    isi = np.zeros((yuk, gen), np.float32)
     for (x1, y1, kenar), cam in zip(kareler, haritalar):
         if kenar <= 0:
             continue
-        renkli = cv2.applyColorMap(cv2.resize((cam * 255).astype(np.uint8), (kenar, kenar),
-                                              interpolation=cv2.INTER_LINEAR), cv2.COLORMAP_JET)
-        # Kare resmin dışına taşıyorsa sadece içerde kalan parçayı bindir
+        buyuk = cv2.resize(np.asarray(cam, np.float32), (kenar, kenar), interpolation=cv2.INTER_LINEAR)
+        # Kare resmin dışına taşıyorsa sadece içerde kalan parçayı al
         ax1, ay1, ax2, ay2 = max(0, x1), max(0, y1), min(gen, x1 + kenar), min(yuk, y1 + kenar)
         if ax2 <= ax1 or ay2 <= ay1:
             continue
-        parca = renkli[ay1 - y1:ay2 - y1, ax1 - x1:ax2 - x1]
-        bgr[ay1:ay2, ax1:ax2] = cv2.addWeighted(bgr[ay1:ay2, ax1:ax2], 1 - HARITA_SAYDAMLIGI,
-                                                parca, HARITA_SAYDAMLIGI, 0)
-    return bgr
+        parca = buyuk[ay1 - y1:ay2 - y1, ax1 - x1:ax2 - x1]
+        np.maximum(isi[ay1:ay2, ax1:ax2], parca, out=isi[ay1:ay2, ax1:ax2])
+    isi = np.clip(isi, 0.0, 1.0)
+    renkli = cv2.applyColorMap((isi * 255).astype(np.uint8), cv2.COLORMAP_JET).astype(np.float32)
+    alfa = (isi * HARITA_SAYDAMLIGI)[:, :, None]
+    return (bgr * (1 - alfa) + renkli * alfa).round().astype(np.uint8)
 
 
 def _haritayi_kaydet(bgr, yol):
