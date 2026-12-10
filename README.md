@@ -71,7 +71,38 @@ Sunum katmanı (arayuz/)  ->  Servis katmanı (src/servis.py)  ->  İş katmanı
   ile korur. Bir modül hata verse ya da kütüphanesi eksik olsa bile uygulama çökmez,
   sadece ilgili kartta hata mesajı görünür.
 - Analizler **ayrı bir thread'de** çalışır; uzun süren modeller sırasında pencere donmaz.
+## Tasarım Kararları (UI/UX)
 
+**Arayüz aracı:** [CustomTkinter](https://github.com/TomSchimansky/CustomTkinter). Standart
+Tkinter'ın üzerine kurulu, modern görünümlü (yuvarlak köşeli, açık/koyu temalı) bir arayüz
+kütüphanesi. Renkler ve yazı tipleri tek bir dosyada (`arayuz/tema.py`) toplanmıştır.
+
+**Kullanılan yazılım geliştirme kalıpları:**
+
+| Kalıp | Nerede | Neden |
+|---|---|---|
+| N katmanlı mimari | `arayuz/` → `src/servis.py` → `src/*.py` | Arayüz, analiz kodunu bilmez; modüller birbirinden bağımsız geliştirilir |
+| Singleton | `AnalizServisi` (`src/servis.py`) | Program boyunca tek servis nesnesi olur, büyük modeller bir kez yüklenir |
+| Üretici-Tüketici (Producer-Consumer) | Thread + kuyruk (`arayuz/ana_pencere.py`) | Analizler arka planda çalışır, pencere donmaz; Tkinter thread-safe olmadığı için sonuçlar kuyrukla aktarılır |
+| Gecikmeli yükleme (Lazy Loading) | `importlib` (servis), modellerin ilk kullanımda yüklenmesi | Bir kütüphane eksikse sadece ilgili kart hata verir, program açılmaya devam eder |
+| Ortak sözleşme | Her modülün döndürdüğü standart sözlük | Modüller paralel geliştirildi, arayüz mock fonksiyonlarla önceden test edildi |
+
+**Kod tekrarını önleme:** Altı sonuç kartı tek bir `SonucKarti` sınıfından üretilir.
+Analizler tek bir `ANALIZLER` listesinde tanımlıdır; yeni bir analiz eklemek için listeye
+bir satır eklemek yeterlidir. Sonuç metinleri `YAZICILAR` sözlüğüyle tek yerden üretilir.
+
+**Kullanılabilirlik (UX) kararları:**
+- Renk kodlu durum rozetleri: kırmızı ŞÜPHELİ, yeşil TEMİZ, mavi BİLGİ, gri HATA.
+- Tüm analizleri özetleyen **Genel Sonuç** kartı ve kararın sebebi.
+- Analiz sırasında butonlar kilitlenir ve ilerleme çubuğu gösterilir.
+- Önizleme pencere boyutuna uyum sağlar; **Orijinal / Kişiler / Sahtecilik** sekmeleriyle
+  kişi kutuları ve kopyalanmış bölgeler resmin üzerinde gösterilir.
+- Hata mesajları Türkçe ve anlaşılırdır; hiçbir hata programı çökertmez.
+- Dosya türü uzantıya göre değil içeriğe göre kontrol edilir.
+- Yüz içermeyen görsellerde yüz analizleri hata olarak değil bilgi olarak gösterilir.
+
+**Normalizasyon:** Uygulama veritabanı kullanmadığı için veritabanı normalizasyonu
+uygulanmamıştır. Modüller arasındaki veri, standart bir sözlük yapısıyla taşınır.
 ## Modül Sözleşmesi
 
 Her analiz modülü tek bir fonksiyon sunar. Fonksiyon resmin yolunu alır ve
