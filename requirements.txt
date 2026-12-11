@@ -3,8 +3,11 @@ pillow
 pytest
 numpy
 opencv-python
-deepface
-tf-keras
 ultralytics
 pi-heif
-
+retina-face
+timm
+transformers
+accelerate
+scipy
+mivolo @ git+https://github.com/WildChlamydia/MiVOLO.git@37475e3f8818b5f22448003feec3e64b01bfb188

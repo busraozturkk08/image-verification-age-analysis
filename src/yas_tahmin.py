@@ -1,20 +1,53 @@
-import os
-
-os.environ.setdefault("DEEPFACE_BACKEND_ENGINE", "onnx")
-
 from pathlib import Path
 from typing import Any
 
 import cv2
 import numpy as np
+import torch
 from deepface import DeepFace
 from PIL import Image
+from transformers import AutoImageProcessor, AutoModelForImageClassification
 
 MIN_YUZ_KENAR = 30
 MIN_YUZ_ALAN_ORANI = 0.001
 KUCUK_GORUNTU_GENISLIK_ESIGI = 600
 KUCUK_GORUNTU_MIN_YUZ_KENAR = 20
 KUCUK_GORUNTU_MIN_YUZ_ALAN_ORANI = 0.0005
+
+MIVOLO_REPO = "iitolstykh/mivolo_v2"
+_MIVOLO_CIHAZ = "cuda" if torch.cuda.is_available() else "cpu"
+_MIVOLO_PROCESSOR: Any = None
+_MIVOLO_MODEL: Any = None
+
+
+def _mivolo_yukle() -> tuple[Any, Any]:
+    """MiVOLO v2 işlemci ve modelini tek sefer yükleyip önbellekte tutar."""
+    global _MIVOLO_PROCESSOR, _MIVOLO_MODEL
+    if _MIVOLO_PROCESSOR is None or _MIVOLO_MODEL is None:
+        _MIVOLO_PROCESSOR = AutoImageProcessor.from_pretrained(
+            MIVOLO_REPO, trust_remote_code=True
+        )
+        _MIVOLO_MODEL = (
+            AutoModelForImageClassification.from_pretrained(
+                MIVOLO_REPO, trust_remote_code=True
+            )
+            .to(_MIVOLO_CIHAZ)
+            .eval()
+        )
+    return _MIVOLO_PROCESSOR, _MIVOLO_MODEL
+
+
+def _mivolo_yas_tahmin_et(rgb_yuz: np.ndarray) -> int:
+    """Kırpılmış RGB yüz görüntüsünden tam sayı yaş tahmini döndürür."""
+    processor, model = _mivolo_yukle()
+    inputs = processor([rgb_yuz])
+    pv = inputs["pixel_values"].to(_MIVOLO_CIHAZ)
+
+    with torch.no_grad():
+        outputs = model(faces_input=pv, body_input=pv)
+
+    ham_yas = float(outputs.age_output.squeeze().item())
+    return max(0, int(round(ham_yas)))
 
 
 def _goruntu_yukle(yol: str | Path) -> np.ndarray | None:
@@ -77,21 +110,23 @@ def yas_tahmin(yol: str | Path, max_kisi: int | None = None) -> dict[str, Any]:
             aktif_min_kenar = MIN_YUZ_KENAR
             aktif_min_alan_orani = MIN_YUZ_ALAN_ORANI
 
-        sonuclar = DeepFace.analyze(
+        tespitler = DeepFace.extract_faces(
             img_path=goruntu,
-            actions=["age"],
             detector_backend="retinaface",
             enforce_detection=False,
-            silent=True,
         )
 
-        if isinstance(sonuclar, dict):
-            sonuclar = [sonuclar]
+        if isinstance(tespitler, dict):
+            tespitler = [tespitler]
 
         kisiler: list[dict[str, Any]] = []
 
-        for kayit in sonuclar:
-            bolge = kayit.get("region", {})
+        for kayit in tespitler:
+            guven = kayit.get("confidence")
+            if guven is not None and float(guven) <= 0.0:
+                continue
+
+            bolge = kayit.get("facial_area", {})
             x = int(bolge.get("x", 0))
             y = int(bolge.get("y", 0))
             w = int(bolge.get("w", 0))
@@ -117,7 +152,12 @@ def yas_tahmin(yol: str | Path, max_kisi: int | None = None) -> dict[str, Any]:
             if (kutu_genislik * kutu_yukseklik) / goruntu_alani < aktif_min_alan_orani:
                 continue
 
-            yas = int(round(float(kayit.get("age") or 0)))
+            bgr_yuz = goruntu[y1:y2, x1:x2]
+            if bgr_yuz.size == 0:
+                continue
+
+            rgb_yuz = cv2.cvtColor(bgr_yuz, cv2.COLOR_BGR2RGB)
+            yas = _mivolo_yas_tahmin_et(rgb_yuz)
 
             kisiler.append({
                 "yas": yas,
