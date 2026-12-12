@@ -53,6 +53,8 @@ class AnalizServisi:
             return {"basarili": False, "hata": f"Modül yüklenemedi (eksik kütüphane olabilir): {e}"}
         except AttributeError:
             return {"basarili": False, "hata": f"{fonksiyon_adi}() fonksiyonu bulunamadı."}
+        except Exception as e:
+            return {"basarili": False, "hata": f"Modül yüklenemedi (kodda hata olabilir): {e}"}
 
         # 2) Fonksiyonu çalıştır
         try:

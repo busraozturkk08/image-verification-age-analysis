@@ -27,13 +27,12 @@ def _mivolo_yukle() -> tuple[Any, Any]:
         _MIVOLO_PROCESSOR = AutoImageProcessor.from_pretrained(
             MIVOLO_REPO, trust_remote_code=True
         )
-        _MIVOLO_MODEL = (
-            AutoModelForImageClassification.from_pretrained(
-                MIVOLO_REPO, trust_remote_code=True
-            )
-            .to(_MIVOLO_CIHAZ)
-            .eval()
+        model = AutoModelForImageClassification.from_pretrained(
+            MIVOLO_REPO, trust_remote_code=True
         )
+        if _MIVOLO_CIHAZ == "cpu":
+            model = model.float()  # float16 model CPU'da çalışmaz, float32'ye çevir
+        _MIVOLO_MODEL = model.to(_MIVOLO_CIHAZ).eval()
     return _MIVOLO_PROCESSOR, _MIVOLO_MODEL
 
 
@@ -41,8 +40,8 @@ def _mivolo_yas_tahmin_et(rgb_yuz: np.ndarray) -> int:
     """Kırpılmış RGB yüz görüntüsünden tam sayı yaş tahmini döndürür."""
     processor, model = _mivolo_yukle()
     inputs = processor([rgb_yuz])
-    pv = inputs["pixel_values"].to(_MIVOLO_CIHAZ)
-
+    model_tipi = next(model.parameters()).dtype
+    pv = inputs["pixel_values"].to(_MIVOLO_CIHAZ, dtype=model_tipi)
     with torch.no_grad():
         outputs = model(faces_input=pv, body_input=pv)
 
