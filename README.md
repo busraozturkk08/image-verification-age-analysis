@@ -10,7 +10,7 @@ masaüstü uygulaması.
 | ----- | ----- | ----- | 
 | US1 | JPEG, PNG, GIF, WEBP, BMP desteği; desteklenmeyen/bozuk dosyada hata mesajı | Pillow (içerik kontrolü, uzantıya güvenmez) | 
 | US2 | Kopyala-yapıştır sahteciliği tespiti | ORB | 
-| US3 | AI ile sahtecilik tespiti (2 yöntem) | ELA + CNN, Xception | 
+| US3 | AI ile üretilmiş yüz tespiti (2 yöntem) + Grad-CAM ısı haritası | RetinaFace ile yüz bulma; sıfırdan eğitilmiş CNN ve Xception (transfer learning) | 
 | US4 | Dosya yapısında AI etiketi arama | EXIF, PNG metin alanları, IPTC, C2PA | 
 | US5 | Kişi sayısı tespiti | YOLOv8 | 
 | US6 | Yaş tahmini | RetinaFace + MiVOLO v2 | 
@@ -138,7 +138,7 @@ Kutu koordinatları her modülde `[x1, y1, x2, y2]` (sol üst ve sağ alt köşe
 | ----- | ----- | ----- | 
 | `resim_yukle` | `resim_yukle(yol)` | `format`, `genislik`, `yukseklik` | 
 | `kopyala_yapistir` | `kopyala_yapistir_tespit(yol)` | `sahte`, `guven`, `eslesen_nokta_sayisi`, `isaretli_resim_yolu` | 
-| `ai_sahtecilik` | `ai_sahtecilik_tespit(yol)` | `sonuclar` (yöntem, sahte_olasiligi), `ortalama`, `sahte` | 
+| `ai_sahtecilik` | `ai_sahtecilik_tespit(yol)` | `sonuclar` (yontem, sahte_olasiligi), `ortalama`, `sahte`, `yuz_sayisi`, `yuzler` (kutu, sahte_olasiligi, sahte), `isi_haritasi_yolu` | 
 | `ai_etiketi` | `ai_etiketi_bul(yol)` | `etiket_var`, `kaynak`, `bulunan_alanlar` | 
 | `kisi_say` | `kisi_say(yol)` | `kisi_sayisi`, `kutular` | 
 | `yas_tahmin` | `yas_tahmin(yol)` | `kisiler` (yas, kutu) | 
@@ -149,5 +149,5 @@ Kutu koordinatları her modülde `[x1, y1, x2, y2]` (sol üst ve sağ alt köşe
 | ----- | ----- | 
 | İDAL POLAT | Repo, arayüz, katmanlı mimari, entegrasyon, US1, US4, Snake Game | 
 | NURTEN ÇELEBİ | US2, US5, white box testler, Labirent ve Fare | 
-| BUSE SONKAYA | US3 (ELA + CNN, Xception), Amiral Battı | 
+| BUSE SONKAYA | US3 (sıfırdan CNN, Xception, Grad-CAM), Amiral Battı | 
 | BÜŞRA ÖZTÜRK | US6, sözleşme, TaskBoard, STD test dokümanı, SonarQube, TestBird | 
