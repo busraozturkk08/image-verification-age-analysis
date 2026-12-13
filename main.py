@@ -13,8 +13,9 @@ import os
 os.environ.setdefault("TF_ENABLE_ONEDNN_OPTS", "0")
 
 # DeepFace hangi motorla (TensorFlow/ONNX) çalışacağına İLK yüklendiği anda karar verir.
-# US3 modülü DeepFace'i yaş tahmininden önce yüklediği için ayar burada, en başta yapılmalı.
-# ONNX motoru yaş tahmininde TensorFlow'daki takılma sorununu çözüyor.
+# Yaş tahmini artık MiVOLO ile yapıldığından bu ayar zorunlu değil; DeepFace yalnızca
+# US3'te RetinaFace ile yüz bulmak için kullanılıyor. Eski sürümde test edilip sorunsuz
+# çalıştığı için bırakıldı. onnxruntime, deepface ile birlikte otomatik kurulur.
 os.environ.setdefault("DEEPFACE_BACKEND_ENGINE", "onnx")
 
 from arayuz.ana_pencere import AnaPencere
