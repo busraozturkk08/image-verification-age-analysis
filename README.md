@@ -149,5 +149,5 @@ Kutu koordinatları her modülde `[x1, y1, x2, y2]` (sol üst ve sağ alt köşe
 | ----- | ----- | 
 | İDAL POLAT | Repo, arayüz, katmanlı mimari, entegrasyon, US1, US4, Snake Game | 
 | NURTEN ÇELEBİ | US2, US5, white box testler, Labirent ve Fare | 
-| BUSE SONKAYA | US3 (ELA + CNN, Xception) | 
+| BUSE SONKAYA | US3 (ELA + CNN, Xception), Amiral Battı | 
 | BÜŞRA ÖZTÜRK | US6, sözleşme, TaskBoard, STD test dokümanı, SonarQube, TestBird | 
