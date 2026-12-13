@@ -9,7 +9,7 @@ masaüstü uygulaması.
 | User Story | Özellik | Yöntem | 
 | ----- | ----- | ----- | 
 | US1 | JPEG, PNG, GIF, WEBP, BMP desteği; desteklenmeyen/bozuk dosyada hata mesajı | Pillow (içerik kontrolü, uzantıya güvenmez) | 
-| US2 | Kopyala-yapıştır sahteciliği tespiti | ORB / AKAZE (OpenCV) | 
+| US2 | Kopyala-yapıştır sahteciliği tespiti | ORB | 
 | US3 | AI ile sahtecilik tespiti (2 yöntem) | ELA + CNN, Xception | 
 | US4 | Dosya yapısında AI etiketi arama | EXIF, PNG metin alanları, IPTC, C2PA | 
 | US5 | Kişi sayısı tespiti | YOLOv8 | 
