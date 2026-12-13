@@ -1,4 +1,5 @@
 import threading
+from contextlib import contextmanager
 from pathlib import Path
 
 import cv2
@@ -42,14 +43,41 @@ def _resmi_yukle(yol):
         return None
 
 
+@contextmanager
+def _guvenli_agirlik_yukleme():
+    """
+    PyTorch 2.6+ ile weights_only=True varsayılanına geçildiği için,
+    yalnızca kendi modelimizi yüklerken weights_only belirtilmemişse False yapar.
+    """
+    try:
+        import torch
+    except Exception:
+        yield
+        return
+
+    orijinal_torch_load = torch.load
+
+    def _sarmalanmis_load(*args, **kwargs):
+        if "weights_only" not in kwargs:
+            kwargs["weights_only"] = False
+        return orijinal_torch_load(*args, **kwargs)
+
+    torch.load = _sarmalanmis_load
+    try:
+        yield
+    finally:
+        torch.load = orijinal_torch_load
+
+
 def _model_yukle():
     """YOLO modelini ilk çağrıda yükler, sonrakilerde aynısını döndürür."""
     global _model
     with _kilit:
         if _model is None:
-            from ultralytics import YOLO   # geç import: kütüphane yoksa sadece bu modül hata verir
-            kaynak = str(MODEL_DOSYASI) if MODEL_DOSYASI.is_file() else MODEL_ADI
-            _model = YOLO(kaynak)
+            with _guvenli_agirlik_yukleme():
+                from ultralytics import YOLO   # geç import: kütüphane yoksa sadece bu modül hata verir
+                kaynak = str(MODEL_DOSYASI) if MODEL_DOSYASI.is_file() else MODEL_ADI
+                _model = YOLO(kaynak)
         return _model
 
 

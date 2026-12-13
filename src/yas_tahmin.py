@@ -4,8 +4,8 @@ from typing import Any
 import cv2
 import numpy as np
 import torch
-from deepface import DeepFace
 from PIL import Image
+from retinaface import RetinaFace
 from transformers import AutoImageProcessor, AutoModelForImageClassification
 
 MIN_YUZ_KENAR = 30
@@ -109,59 +109,52 @@ def yas_tahmin(yol: str | Path, max_kisi: int | None = None) -> dict[str, Any]:
             aktif_min_kenar = MIN_YUZ_KENAR
             aktif_min_alan_orani = MIN_YUZ_ALAN_ORANI
 
-        tespitler = DeepFace.extract_faces(
-            img_path=goruntu,
-            detector_backend="retinaface",
-            enforce_detection=False,
-        )
-
-        if isinstance(tespitler, dict):
-            tespitler = [tespitler]
-
+        tespitler = RetinaFace.detect_faces(goruntu)
         kisiler: list[dict[str, Any]] = []
 
-        for kayit in tespitler:
-            guven = kayit.get("confidence")
-            if guven is not None and float(guven) <= 0.0:
-                continue
+        if isinstance(tespitler, dict):
+            for kayit in tespitler.values():
+                if not isinstance(kayit, dict):
+                    continue
 
-            bolge = kayit.get("facial_area", {})
-            x = int(bolge.get("x", 0))
-            y = int(bolge.get("y", 0))
-            w = int(bolge.get("w", 0))
-            h = int(bolge.get("h", 0))
+                guven = kayit.get("score")
+                if guven is not None and float(guven) <= 0.0:
+                    continue
 
-            if w <= 0 or h <= 0:
-                continue
+                bolge = kayit.get("facial_area")
+                if not isinstance(bolge, (list, tuple)) or len(bolge) < 4:
+                    continue
 
-            x1 = max(0, min(x, genislik))
-            y1 = max(0, min(y, yukseklik))
-            x2 = max(0, min(x + w, genislik))
-            y2 = max(0, min(y + h, yukseklik))
+                x1_ham, y1_ham, x2_ham, y2_ham = [int(v) for v in bolge[:4]]
 
-            kutu_genislik = x2 - x1
-            kutu_yukseklik = y2 - y1
+                x1 = max(0, min(x1_ham, genislik))
+                y1 = max(0, min(y1_ham, yukseklik))
+                x2 = max(0, min(x2_ham, genislik))
+                y2 = max(0, min(y2_ham, yukseklik))
 
-            if kutu_genislik <= 0 or kutu_yukseklik <= 0:
-                continue
+                kutu_genislik = x2 - x1
+                kutu_yukseklik = y2 - y1
 
-            if kutu_genislik < aktif_min_kenar or kutu_yukseklik < aktif_min_kenar:
-                continue
+                if kutu_genislik <= 0 or kutu_yukseklik <= 0:
+                    continue
 
-            if (kutu_genislik * kutu_yukseklik) / goruntu_alani < aktif_min_alan_orani:
-                continue
+                if kutu_genislik < aktif_min_kenar or kutu_yukseklik < aktif_min_kenar:
+                    continue
 
-            bgr_yuz = goruntu[y1:y2, x1:x2]
-            if bgr_yuz.size == 0:
-                continue
+                if (kutu_genislik * kutu_yukseklik) / goruntu_alani < aktif_min_alan_orani:
+                    continue
 
-            rgb_yuz = cv2.cvtColor(bgr_yuz, cv2.COLOR_BGR2RGB)
-            yas = _mivolo_yas_tahmin_et(rgb_yuz)
+                bgr_yuz = goruntu[y1:y2, x1:x2]
+                if bgr_yuz.size == 0:
+                    continue
 
-            kisiler.append({
-                "yas": yas,
-                "kutu": [x1, y1, x2, y2],
-            })
+                rgb_yuz = cv2.cvtColor(bgr_yuz, cv2.COLOR_BGR2RGB)
+                yas = _mivolo_yas_tahmin_et(rgb_yuz)
+
+                kisiler.append({
+                    "yas": yas,
+                    "kutu": [x1, y1, x2, y2],
+                })
 
         if kisi_limiti is not None and kisi_limiti > 0:
             kisiler = kisiler[:kisi_limiti]

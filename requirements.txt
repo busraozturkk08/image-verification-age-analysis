@@ -11,3 +11,8 @@ transformers
 accelerate
 scipy
 mivolo @ git+https://github.com/WildChlamydia/MiVOLO.git@37475e3f8818b5f22448003feec3e64b01bfb188
+torch
+torchvision
+tensorflow
+tf-keras 
+deepface
