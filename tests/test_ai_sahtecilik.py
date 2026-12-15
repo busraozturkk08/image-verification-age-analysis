@@ -57,7 +57,8 @@ def test_resmi_yukle_turkce_karakterli_yolda_calisir(tmp_path):
     klasor = tmp_path / "Masaüstü" / "Büşra"
     klasor.mkdir(parents=True)
     rgb = ais._resmi_yukle(resim_olustur(klasor / "fotoğraf.png"))
-    assert rgb is not None and rgb.shape == (200, 300, 3)
+    assert rgb is not None
+    assert rgb.shape == (200, 300, 3)
 
 
 def test_resmi_yukle_gif_okunur_bozuk_dosya_none_doner(tmp_path):
@@ -164,7 +165,8 @@ def test_arayuz_bicimlendiricisi_sonucu_gosterebilir(tmp_path, monkeypatch, mode
     sahte_ortam(monkeypatch, yuzler=[(10, 10, 50, 50)],
                 olasiliklar={ais.YONTEM_A: [0.91], ais.YONTEM_B: [0.74]})
     metin, durum = karta_yazi("ai_sahtecilik", ais.ai_sahtecilik_tespit(resim_olustur(tmp_path / "a.png")))
-    assert "%91" in metin and "Karar: SAHTE" in metin
+    assert "%91" in metin
+    assert "Karar: SAHTE" in metin
     assert durum == "supheli"
 
 
@@ -198,7 +200,9 @@ def test_isi_haritasi_orijinal_boyutta_kaydedilir(tmp_path, monkeypatch, model_d
                 olasiliklar={ais.YONTEM_A: [0.2], ais.YONTEM_B: [0.9]})
     sonuc = ais.ai_sahtecilik_tespit(resim_olustur(tmp_path / "büyük yüz.png", boyut=(4000, 2000)))
     yol = sonuc["isi_haritasi_yolu"]
-    assert sonuc["basarili"] is True and yol is not None and yol.endswith(".jpg")
+    assert sonuc["basarili"] is True
+    assert yol is not None
+    assert yol.endswith(".jpg")
     resim = cv2.imdecode(np.fromfile(yol, np.uint8), cv2.IMREAD_COLOR)
     assert resim.shape == (2000, 4000, 3)
     # Harita yüzün kırpma karesinde olmalı (kutu orijinalde [250, 250, 375, 375]), uzak köşe boyanmamalı
@@ -226,7 +230,8 @@ def test_isi_haritasi_kapaliyken_uretilmez(tmp_path, monkeypatch, model_dosyalar
     sahte_ortam(monkeypatch, yuzler=[(10, 10, 50, 50)],
                 olasiliklar={ais.YONTEM_A: [0.1], ais.YONTEM_B: [0.1]})
     sonuc = ais.ai_sahtecilik_tespit(resim_olustur(tmp_path / "a.png"))
-    assert sonuc["isi_haritasi_yolu"] is None and not cagrildi
+    assert sonuc["isi_haritasi_yolu"] is None
+    assert not cagrildi
 
 
 def test_haritalari_bindir_resimden_tasan_karede_cokmez():
@@ -234,7 +239,8 @@ def test_haritalari_bindir_resimden_tasan_karede_cokmez():
     rgb = np.zeros((120, 120, 3), np.uint8)
     bgr = ais._haritalari_bindir(rgb, [(-30, -30, 108)], [np.ones((7, 7), np.float32)])
     assert bgr.shape == (120, 120, 3)
-    assert bgr[10, 10].any() and not bgr[110, 110].any()
+    assert bgr[10, 10].any()
+    assert not bgr[110, 110].any()
 
 
 def test_haritalari_bindir_etkisiz_bolgeyi_boyamaz():

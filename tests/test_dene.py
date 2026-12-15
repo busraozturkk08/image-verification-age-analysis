@@ -23,7 +23,8 @@ def test_tek_analiz_calisir(tmp_path, capsys):
     Image.new("RGB", (64, 64), "white").save(yol)
     assert dene.calistir(["ai_etiketi", str(yol)]) == 0
     cikti = capsys.readouterr().out
-    assert "AI Etiketi (US4)" in cikti and "'basarili': True" in cikti
+    assert "AI Etiketi (US4)" in cikti
+    assert "'basarili': True" in cikti
 
 
 def test_olmayan_dosya_cokertmez(tmp_path, capsys):
