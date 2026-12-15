@@ -41,6 +41,15 @@ python -m pytest tests -v
 
 ```
 
+Bir analizi arayüz olmadan, tek başına denemek için (geliştirici aracı):
+
+```
+python -m araclar.dene ai_sahtecilik test_resimleri/deneme3.jpg
+python -m araclar.dene hepsi test_resimleri/deneme3.jpg
+```
+
+Bu deneme kodu eskiden modüllerin sonundaki `if __name__ == "__main__":` bloklarındaydı. Komut satırındaki dosya yolu oradan doğrudan dosya açmaya gittiği için SonarCloud `pythonsecurity:S8707` (path traversal) bulgusu verdi; geliştirici denemesi ürün kodundan (`src/`) `araclar/` klasörüne taşındı.
+
 ## Klasör Yapısı
 
 ```
@@ -61,6 +70,7 @@ src/                     Servis ve iş katmanı
 models/                  Eğitilmiş model dosyaları (GitHub'a yüklenmez)
 test_resimleri/          Test için örnek görseller
 tests/                   Unit testler
+  araclar/                 Geliştirici araçları (ör. dene.py: modülleri komut satırından dener)
 cikti/                   Analizlerin ürettiği dosyalar
 
 ```

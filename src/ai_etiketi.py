@@ -92,9 +92,3 @@ def ai_etiketi_bul(yol):
     except Exception as e:
         return {"basarili": False, "hata": f"Metadata okunamadı: {e}",
                 "etiket_var": False, "kaynak": None, "bulunan_alanlar": []}
-
-
-if __name__ == "__main__":
-    import sys
-    for yol in sys.argv[1:]:
-        print(yol, "->", ai_etiketi_bul(yol))

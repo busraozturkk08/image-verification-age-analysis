@@ -357,10 +357,3 @@ def ai_sahtecilik_tespit(yol):
         return _hata(f"Gerekli kütüphane yüklenemedi: {e}")
     except Exception as e:
         return _hata(f"AI sahtecilik analizi sırasında hata: {e}")
-
-
-if __name__ == "__main__":
-    import sys
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")   # Grad-CAM kontrol satırı görünsün
-    for yol in sys.argv[1:]:
-        print(yol, "->", ai_sahtecilik_tespit(yol))
