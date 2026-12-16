@@ -37,7 +37,7 @@ def kisi_say_yazi(s):
 
 def yas_tahmin_yazi(s):
     if not s["kisiler"]:
-        return "Yüz bulunamadı", "bilgi"
+              return "Görselde yüz bulunamadı, bu analiz yapılamadı", "bilgi"
     metin = "\n".join(f"Kişi {i}: {k['yas']} yaş"
                       for i, k in enumerate(s["kisiler"], 1))
     return metin, "bilgi"
