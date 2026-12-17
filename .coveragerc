@@ -1,0 +1,5 @@
+# Kapsam raporundaki yollar göreli yazılsın (<source>src</source>).
+# Aksi halde coverage.xml bilgisayarın tam yolunu (C:\Users\...) içerir ve
+# SonarCloud (Linux) dosyaları eşleştiremediği için kapsamı %0 gösterir.
+[run]
+relative_files = True

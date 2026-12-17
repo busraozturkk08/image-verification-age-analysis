@@ -114,7 +114,9 @@ def test_tahmin_her_yuz_icin_0_1_arasi_olasilik_dondurur(rastgele_modeller, gird
 
 def test_tahmin_deterministik(rastgele_modeller, girdiler):
     # Dropout tahminde kapalı olmalı: aynı yüz iki kez analiz edilince aynı sonuç
-    assert ais._tahmin_et(girdiler) == ais._tahmin_et(girdiler)
+    ilk = ais._tahmin_et(girdiler)
+    ikinci = ais._tahmin_et(girdiler)
+    assert ilk == ikinci
 
 
 # ---------------- Grad-CAM ----------------
