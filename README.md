@@ -41,6 +41,12 @@ python -m pytest tests -v
 
 ```
 
+Kapsam (coverage) raporu için (SonarCloud `coverage.xml` dosyasını okur; `pytest-cov` paketi `requirements.txt` ile kurulur):
+
+```
+$env:TF_ENABLE_ONEDNN_OPTS="0"; python -m pytest tests -v --cov=src --cov-report=xml --cov-report=term
+```
+
 Bir analizi arayüz olmadan, tek başına denemek için (geliştirici aracı):
 
 ```

@@ -1,6 +1,7 @@
 customtkinter
 pillow
 pytest
+pytest-cov
 numpy
 opencv-python
 ultralytics
