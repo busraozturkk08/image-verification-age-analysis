@@ -79,3 +79,22 @@ def test_gercek_gemini_resmi():
     sonuc = ai_etiketi_bul(GERCEK_AI_RESMI)
     assert sonuc["basarili"] is True
     assert sonuc["etiket_var"] is True
+
+
+
+def test_beklenmeyen_hata_programi_cokertmez(tmp_path, monkeypatch):
+    # Metadata okunurken beklenmeyen bir hata olursa fonksiyon hata fırlatmamalı,
+    # basarili=False ve anlaşılır bir mesaj döndürmeli (program çökmemeli).
+    import src.ai_etiketi as modul
+
+    yol = tmp_path / "duz.jpg"
+    Image.new("RGB", (64, 64)).save(yol)
+
+    def patlat(*args, **kwargs):
+        raise RuntimeError("deneme hatası")
+
+    monkeypatch.setattr(modul, "_metin_alanlari", patlat)
+    sonuc = ai_etiketi_bul(str(yol))
+    assert sonuc["basarili"] is False
+    assert sonuc["etiket_var"] is False
+    assert "Metadata okunamadı" in sonuc["hata"]

@@ -36,7 +36,7 @@ def resim_yukle(yol):
             "format": format_adi, "genislik": genislik, "yukseklik": yukseklik}
 
 
-if __name__ == "__main__":
+if __name__ == "__main__":  # pragma: no cover  (elle deneme için)
     print(resim_yukle("test_resimleri/deneme.jpg"))
     print(resim_yukle("README.md"))
     print(resim_yukle("olmayan_dosya.png"))
